@@ -1,6 +1,7 @@
-import json
 import sys
 import bencodepy
+import json
+from collections import OrderedDict
 
 # import bencodepy - available if you need it!
 # import requests - available if you need it!
@@ -23,8 +24,18 @@ def decode_bencode_integer(bencoded_integer):
     else:
         raise ValueError("Invalid encoded value")
 
-def decode_bencode(bencoded_value):
-    return bencodepy.decode(bencoded_value)
+def decode_bencode(bencoded_value) -> list:
+    bc = bencodepy.Bencode(
+        encoding='utf-8'
+    )
+    result = bc.decode(bencoded_value)
+    return result
+
+    if chr(bencoded_value[0]).isdigit() or bencoded_value[0:1] == b'i':
+        return result[0] # if type(result[0]) is int else result[0].decode()
+    else:
+        return result
+        #return [x if type(x) is int else x.decode() for x in result]
 
     if chr(bencoded_value[0]).isdigit():
         return decode_bencode_string(bencoded_value)
@@ -71,17 +82,10 @@ def main():
     if command == "decode":
         bencoded_value = sys.argv[2].encode()
 
-        # json.dumps() can't handle bytes, but bencoded "strings" need to be
-        # bytestrings since they might contain non utf-8 characters.
-        # Let's convert them to strings for printing to the console.
+        decoded_value = decode_bencode(bencoded_value)
+        print(json.dumps(decoded_value))
 
-        def bytes_to_str(data):
-            if isinstance(data, bytes):
-                return data.decode()
-
-            raise TypeError(f"Type not serializable: {type(data)}")
-
-        print(json.dumps(decode_bencode(bencoded_value), default=bytes_to_str))
+        #print(json.dumps(decode_bencode(bencoded_value), default=bytes_to_str))
     else:
         raise NotImplementedError(f"Unknown command {command}")
 

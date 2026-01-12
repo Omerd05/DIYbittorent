@@ -59,9 +59,14 @@ def Tracker_GET_request(tracker_url, info_hash, left, peer_id=B"A"*20, port=6881
     return r
 
 def byte_to_ip(byts) -> str:
+    #print(hexlify(byts))
     result = ''.join(f"{byts[i]}." if i < 3 else f"{byts[i]}" for i in range(4))
     #print(f"{byts[-2]},{byts[-1]}")
-    port_num = str(int.from_bytes(byts[-2:],'big'))
+    #print(byts[-2]*256)#+byts[-1])
+    #print(hexlify(byts))
+    #print(byts[4:])
+    #print(str(int.from_bytes(byts[4:],'big')))
+    port_num = str(int.from_bytes(byts[4:],'big'))
     result = result + f":{port_num}"
     return result
 
@@ -78,7 +83,7 @@ def main():
     elif command == "info":
         filename = sys.argv[2]
         with open(filename, 'rb') as f:
-            metainfo_dict_string, info_hash = info_extract()
+            metainfo_dict_string, info_hash = info_extract(filename)
             info_print(metainfo_dict_string, hexlify(info_hash).decode())
     elif command == "peers":
         filename = sys.argv[2]
@@ -91,7 +96,7 @@ def main():
         peers = decoded_dict['peers']
 
         for i in range(len(peers)//6):
-            print(byte_to_ip(peers[6*i:6*i+4]))
+            print(byte_to_ip(peers[6*i:6*(i+1)]))
 
     else:
         raise NotImplementedError(f"Unknown command {command}")

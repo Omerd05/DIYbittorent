@@ -2,10 +2,12 @@ import sys
 import bencodepy
 import json
 import requests
+import socket
 from hashlib import sha1
 from binascii import hexlify
+from random import randbytes
+from math import log,ceil
 
-# import requests - available if you need it!
 
 def bytes_to_str(data):
     if isinstance(data, bytes):
@@ -59,16 +61,34 @@ def Tracker_GET_request(tracker_url, info_hash, left, peer_id=B"A"*20, port=6881
     return r
 
 def byte_to_ip(byts) -> str:
-    #print(hexlify(byts))
     result = ''.join(f"{byts[i]}." if i < 3 else f"{byts[i]}" for i in range(4))
-    #print(f"{byts[-2]},{byts[-1]}")
-    #print(byts[-2]*256)#+byts[-1])
-    #print(hexlify(byts))
-    #print(byts[4:])
-    #print(str(int.from_bytes(byts[4:],'big')))
     port_num = str(int.from_bytes(byts[4:],'big'))
     result = result + f":{port_num}"
     return result
+
+def byte_length(i):
+    return (i.bit_length() + 7) // 8
+
+def handshake(peer_ip,peer_port,info_hash):
+    peer_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+
+    #peer_socket.bind(('localhost', 6881))
+
+    peer_socket.connect((peer_ip,int(peer_port)))
+    #peer_socket.bind((peer_ip,int(peer_port)))
+    
+    #how do I know integer size in bytes?
+
+    protocol_name = "BitTorrent protocol".encode()
+    protocol_length = len(protocol_name).to_bytes(byte_length(len(protocol_name)),'big')
+    reserved_bytes = 8*b'\x00'
+    peer_id = randbytes(20)
+
+    total_handshake = protocol_length+protocol_name+reserved_bytes+info_hash+peer_id
+    peer_socket.sendall(total_handshake)
+
+    response = peer_socket.recv(1+19+8+20+20)
+    return response
 
 def main():
     command = sys.argv[1]
@@ -97,6 +117,20 @@ def main():
 
         for i in range(len(peers)//6):
             print(byte_to_ip(peers[6*i:6*(i+1)]))
+    elif command == "handshake":
+        filename = sys.argv[2]
+        metainfo_dict_string, info_hash = info_extract(filename)
+        try:
+            #print(sys.argv[3])
+            peer_ip = sys.argv[3][:sys.argv[3].index(':')]
+            peer_port = sys.argv[3][sys.argv[3].index(':')+1:]
+
+            #print(handshake(peer_ip,peer_port,info_hash))
+            peer_id = hexlify(handshake(peer_ip,peer_port,info_hash)[-20:]).decode()
+            print(f"Peer ID: {peer_id}")
+
+        except:
+            raise ValueError("Invalid arguments")    
 
     else:
         raise NotImplementedError(f"Unknown command {command}")

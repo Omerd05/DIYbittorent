@@ -1,11 +1,10 @@
 import sys
 import bencodepy
 import json
-from collections import OrderedDict
+import requests
 from hashlib import sha1
 from binascii import hexlify
 
-# import bencodepy - available if you need it!
 # import requests - available if you need it!
 
 def bytes_to_str(data):
@@ -32,6 +31,40 @@ def encode_bencode(value) -> str:
     result = bencodepy.encode(value)
     return result
 
+def info_extract(filename):
+    try:
+        with open(filename, 'rb') as f:
+            metainfo_bytes = f.read()
+            metainfo_dict = decode_bencode(metainfo_bytes)
+            metainfo_dict_string = bytes_to_str(metainfo_dict)
+            info_hash = sha1(encode_bencode(metainfo_dict[b'info'])).digest()
+            return metainfo_dict_string, info_hash
+    except:
+        print(f"Invalid filename: {filename}")
+
+def info_print(metainfo_dict_string, info_hash):
+    print(f"Tracker URL: {metainfo_dict_string['announce']}\nLength: {metainfo_dict_string['info']['length']}" \
+        f"\nInfo Hash: {info_hash}")
+    pieces_length = metainfo_dict_string['info']['piece length']
+    pieces = metainfo_dict_string['info']['pieces']
+    piece_hashes = [hexlify(pieces[20*i:20*(i+1)]).decode() for i in range(len(pieces)//20)]
+    print(f"Piece Length: {pieces_length}")
+    print("Piece Hashes:")
+    for piece_hash in piece_hashes:
+        print(piece_hash)
+
+def Tracker_GET_request(tracker_url, info_hash, left, peer_id=B"A"*20, port=6881, uploaded=0,downloaded=0, compact=1):
+    payload = {'info_hash':info_hash,'peer_id':peer_id,'port':port,'uploaded':uploaded,'downloaded':downloaded,'left':left,'compact':compact}
+    r = requests.get(tracker_url,params=payload)
+    return r
+
+def byte_to_ip(byts) -> str:
+    result = ''.join(f"{byts[i]}." if i < 3 else f"{byts[i]}" for i in range(4))
+    #print(f"{byts[-2]},{byts[-1]}")
+    port_num = str(int.from_bytes(byts[-2:],'big'))
+    result = result + f":{port_num}"
+    return result
+
 def main():
     command = sys.argv[1]
 
@@ -45,26 +78,20 @@ def main():
     elif command == "info":
         filename = sys.argv[2]
         with open(filename, 'rb') as f:
-            metainfo_bytes = f.read()
-            metainfo_dict = decode_bencode(metainfo_bytes)
-            metainfo_dict_string = bytes_to_str(metainfo_dict)
+            metainfo_dict_string, info_hash = info_extract()
+            info_print(metainfo_dict_string, hexlify(info_hash).decode())
+    elif command == "peers":
+        filename = sys.argv[2]
+        metainfo_dict_string, info_hash = info_extract(filename)
+        r = Tracker_GET_request(metainfo_dict_string['announce'],info_hash, metainfo_dict_string['info']['length'])
+        
+        decoded_dict = decode_bencode(r.content)
+        decoded_dict = bytes_to_str(decoded_dict)
 
+        peers = decoded_dict['peers']
 
-            #print(metainfo_dict_string)
-            info_hash = hexlify(sha1(encode_bencode(metainfo_dict[b'info'])).digest()).decode()
-            #print(encode_bencode(metainfo_dict[b'info']))
-            
-
-            print(f"Tracker URL: {metainfo_dict_string['announce']}\nLength: {metainfo_dict_string['info']['length']}" \
-                  f"\nInfo Hash: {info_hash}")
-            pieces_length = metainfo_dict_string['info']['piece length']
-            pieces = metainfo_dict_string['info']['pieces']
-            piece_hashes = [hexlify(pieces[20*i:20*(i+1)]).decode() for i in range(len(pieces)//20)]
-            print(f"Piece Length: {pieces_length}")
-            print("Piece Hashes:")
-            for piece_hash in piece_hashes:
-                print(piece_hash)
-
+        for i in range(len(peers)//6):
+            print(byte_to_ip(peers[6*i:6*i+4]))
 
     else:
         raise NotImplementedError(f"Unknown command {command}")

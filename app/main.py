@@ -57,6 +57,14 @@ def main():
 
             print(f"Tracker URL: {metainfo_dict_string['announce']}\nLength: {metainfo_dict_string['info']['length']}" \
                   f"\nInfo Hash: {info_hash}")
+            pieces_length = metainfo_dict_string['info']['piece length']
+            pieces = metainfo_dict_string['info']['pieces']
+            piece_hashes = [hexlify(pieces[20*i:20*(i+1)]).decode() for i in range(len(pieces)//20)]
+            print(f"Piece Length: {pieces_length}")
+            print("Piece Hashes:")
+            for piece_hash in piece_hashes:
+                print(piece_hash)
+
 
     else:
         raise NotImplementedError(f"Unknown command {command}")

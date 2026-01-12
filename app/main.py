@@ -2,6 +2,8 @@ import sys
 import bencodepy
 import json
 from collections import OrderedDict
+from hashlib import sha1
+from binascii import hexlify
 
 # import bencodepy - available if you need it!
 # import requests - available if you need it!
@@ -11,7 +13,8 @@ def bytes_to_str(data):
         try:
             return data.decode('utf-8')
         except UnicodeDecodeError:
-            return data.hex()
+            return data
+            #return data.hex()
     elif isinstance(data, dict):
         return {bytes_to_str(k): bytes_to_str(v) for k, v in data.items()}  # ADD RETURN
     elif isinstance(data, list):
@@ -23,6 +26,10 @@ def decode_bencode(bencoded_value) -> list:
         #encoding='utf-8'
     )
     result = bc.decode(bencoded_value)
+    return result
+
+def encode_bencode(value) -> str:
+    result = bencodepy.encode(value)
     return result
 
 def main():
@@ -41,12 +48,15 @@ def main():
             metainfo_bytes = f.read()
             metainfo_dict = decode_bencode(metainfo_bytes)
             metainfo_dict_string = bytes_to_str(metainfo_dict)
-            
-            print(f"Tracker URL: {metainfo_dict_string['announce']}\nLength: {metainfo_dict_string['info']['length']}")
+
 
             #print(metainfo_dict_string)
+            info_hash = hexlify(sha1(encode_bencode(metainfo_dict[b'info'])).digest()).decode()
+            #print(encode_bencode(metainfo_dict[b'info']))
+            
 
-            #print(json.dumps())
+            print(f"Tracker URL: {metainfo_dict_string['announce']}\nLength: {metainfo_dict_string['info']['length']}" \
+                  f"\nInfo Hash: {info_hash}")
 
     else:
         raise NotImplementedError(f"Unknown command {command}")

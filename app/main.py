@@ -4,6 +4,7 @@ import json
 import requests
 import socket
 import random
+import threading
 from hashlib import sha1
 from binascii import hexlify
 from random import randbytes
@@ -253,7 +254,15 @@ def download_piece(piece_index, piece_hash, piece_size, metainfo_for_peers):
 
     return piece_
 
+data_array = []
+
+def download_piece_wrapper(piece_index, piece_hash, piece_size, metainfo_for_peers):
+    global data_array
+    data_array[piece_index] = download_piece(piece_index, piece_hash, piece_size, metainfo_for_peers)
+    #print(data_array[piece_index])
+
 def main():
+    global data_array
     command = sys.argv[1]
 
     # You can use print statements as follows for debugging, they'll be visible when running tests.
@@ -312,6 +321,46 @@ def main():
 
         with open(destination_file,'wb') as f:
             f.write(file_data)
+
+    elif command == "download":
+        destination_file = sys.argv[3]
+        filename = sys.argv[4]
+
+        metainfo_dict_string, info_hash = info_extract(filename)
+        pieces = metainfo_dict_string['info']['pieces']
+        pieces_length = metainfo_dict_string['info']['piece length']
+        piece_hashes = [pieces[20*i:20*(i+1)] for i in range(len(pieces)//20)]
+        #piece_values = [b'' for i in range(len(piece_hashes))]
+
+        total_length = metainfo_dict_string['info']['length']
+        num_pieces = len(piece_hashes)
+
+        data_array = [b'' for i in range(len(piece_hashes))]
+        my_threads = []
+
+        for piece_index in range(len(piece_hashes)):
+            if piece_index == num_pieces - 1:  # Last piece
+                actual_piece_size = total_length - (piece_index * pieces_length)
+            else:
+                actual_piece_size = pieces_length
+
+            t = threading.Thread(target=download_piece_wrapper,args=[piece_index,piece_hashes[piece_index],actual_piece_size,(metainfo_dict_string,info_hash)])
+            my_threads.append(t)
+
+            #file_data = download_piece(piece_index,piece_hashes[piece_index],actual_piece_size,(metainfo_dict_string,info_hash))
+
+        for t in my_threads:
+            t.start()
+
+        for t in my_threads:
+            t.join()
+
+        with open(destination_file,'wb') as f:
+            for piece_data in data_array:
+                f.write(piece_data)
+
+        #with open('./'+destination_file,'rb') as f:
+            #print(f.read())
 
     else:
         raise NotImplementedError(f"Unknown command {command}")
